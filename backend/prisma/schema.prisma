@@ -1,0 +1,124 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  calculations ImportCalculation[]
+  searchHistory SearchHistory[]
+  exchangeAlerts ExchangeAlert[]
+
+  @@map("users")
+}
+
+model Product {
+  id         String   @id @default(uuid())
+  name       String
+  priceUsd   Decimal  @db.Decimal(10, 2)
+  url        String?
+  source     String   @default("manual")
+  category   String?
+  imageUrl   String?
+  lastSynced DateTime @updatedAt
+
+  calculations ImportCalculation[]
+
+  @@map("products")
+}
+
+model ImportCalculation {
+  id           String   @id @default(uuid())
+  userId       String?
+  productId    String
+  productName  String
+  priceUsd     Decimal  @db.Decimal(10, 2)
+  quantity     Int      @default(1)
+  freightUsd   Decimal  @db.Decimal(10, 2)
+  exchangeRate Decimal  @db.Decimal(10, 4)
+  // Impostos em BRL
+  importTax    Decimal  @db.Decimal(10, 2)  // Imposto de Importação (60%)
+  icms         Decimal  @db.Decimal(10, 2)  // ICMS (20%)
+  iof          Decimal  @db.Decimal(10, 2)  // IOF (0.38%)
+  postalFee    Decimal  @db.Decimal(10, 2)  // Taxa de despacho postal
+  totalCostBrl Decimal  @db.Decimal(10, 2)  // Custo total em BRL
+  // Comparativo BR
+  brazilPrice  Decimal? @db.Decimal(10, 2)
+  savings      Decimal? @db.Decimal(10, 2)
+  savingsPct   Decimal? @db.Decimal(5, 2)
+  // Regime tributário
+  taxRegime    String   @default("standard") // "remessa_conforme" | "standard"
+  createdAt    DateTime @default(now())
+
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("import_calculations")
+}
+
+model ExchangeRate {
+  id        String   @id @default(uuid())
+  currency  String   @default("USD-BRL")
+  bid       Decimal  @db.Decimal(10, 4)
+  ask       Decimal  @db.Decimal(10, 4)
+  high      Decimal  @db.Decimal(10, 4)
+  low       Decimal  @db.Decimal(10, 4)
+  timestamp DateTime @default(now())
+
+  @@map("exchange_rates")
+}
+
+model TaxRule {
+  id          String   @id @default(uuid())
+  name        String
+  regime      String   // "remessa_conforme" | "standard"
+  minValueUsd Decimal  @db.Decimal(10, 2)
+  maxValueUsd Decimal? @db.Decimal(10, 2) // null = sem limite
+  importTaxPct Decimal @db.Decimal(5, 2)  // alíquota II
+  icmsPct     Decimal  @db.Decimal(5, 2)
+  iofPct      Decimal  @db.Decimal(5, 4)
+  postalFee   Decimal  @db.Decimal(10, 2)
+  active      Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+
+  @@map("tax_rules")
+}
+
+model SearchHistory {
+  id           String   @id @default(uuid())
+  userId       String
+  query        String
+  resultsCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("search_history")
+}
+
+model ExchangeAlert {
+  id           String   @id @default(uuid())
+  userId       String
+  targetRate   Decimal  @db.Decimal(10, 4)
+  direction    String   // "above" | "below"
+  active       Boolean  @default(true)
+  triggeredAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("exchange_alerts")
+}
